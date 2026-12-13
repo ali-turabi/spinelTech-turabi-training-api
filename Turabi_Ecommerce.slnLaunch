@@ -1,0 +1,11 @@
+[
+  {
+    "Name": "Turabi Ecommerce API",
+    "Projects": [
+      {
+        "Path": "Turabi_Ecommerce\\Turabi_Ecommerce.Api.csproj",
+        "Action": "Start"
+      }
+    ]
+  }
+]

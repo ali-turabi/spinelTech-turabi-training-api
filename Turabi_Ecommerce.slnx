@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Turabi_Ecommerce/Turabi_Ecommerce.Api.csproj" />
+  <Project Path="Turabi_Ecommerce.Application/Turabi_Ecommerce.Application.csproj" />
+  <Project Path="Turabi_Ecommerce.DataAccess/Turabi_Ecommerce.DataAccess.csproj" />
+  <Project Path="Turabi_Ecommerce.Domain/Turabi_Ecommerce.Domain.csproj" />
+</Solution>
