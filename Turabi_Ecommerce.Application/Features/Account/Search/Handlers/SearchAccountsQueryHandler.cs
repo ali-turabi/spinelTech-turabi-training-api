@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Application.Features.Account.Search.Queries;
+using Turabi_Ecommerce.Application.Features.Account.Search.Dtos;
 
 namespace Turabi_Ecommerce.Application.Features.Account.Search.Handlers;
 

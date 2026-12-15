@@ -5,6 +5,7 @@ using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Application.Features.Images.Change.Commands;
 using Turabi_Ecommerce.Application.Features.Images.Get.Queries;
+using Turabi_Ecommerce.Application.Features.Images.Change.Dtos;
 
 namespace Turabi_Ecommerce.Controllers;
 
@@ -86,21 +87,6 @@ public sealed class ImagesController : ControllerBase
         var upload = Open(file);
         await using var stream = upload.Content;
         return await Run(new ChangeProfileImage(upload), ct);
-    }
-
-    [HttpGet("api/account/profile/image")]
-    [ResponseCache(NoStore = true, Location = ResponseCacheLocation.None)]
-    public async Task<IActionResult> Profile(CancellationToken ct)
-    {
-        var image = await _mediator.Send(new GetProfileImage(), ct);
-        if (image is null) return NotFound();
-        var contentType = image.Extension switch
-        {
-            ".png" => "image/png",
-            ".webp" => "image/webp",
-            _ => "image/jpeg"
-        };
-        return File(image.Content, contentType);
     }
 
     [HttpPost("api/account/profile/image/delete")]

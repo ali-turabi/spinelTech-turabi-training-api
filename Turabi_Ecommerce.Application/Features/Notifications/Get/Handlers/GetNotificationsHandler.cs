@@ -19,8 +19,8 @@ public sealed class GetNotificationsHandler(IApplicationDbContext db, ICurrentUs
 
     public async Task<ListResponseModel<NotificationDto>> Handle(GetNotifications request, CancellationToken ct)
     {
-        var adminId = queries.AdministratorId;
-        var query = queries.Accessible(adminId).AsNoTracking();
+        var userId = queries.UserId;
+        var query = queries.Accessible(userId).AsNoTracking();
         if (!string.IsNullOrWhiteSpace(request.Search))
         {
             var term = request.Search.Trim();
@@ -33,7 +33,7 @@ public sealed class GetNotificationsHandler(IApplicationDbContext db, ICurrentUs
         if (request.IsResolved is bool resolved)
             query = query.Where(n => n.IsResolved == resolved);
         if (request.IsRead is bool isRead)
-            query = query.Where(n => n.Receipts.Any(r => r.AdministratorId == adminId) == isRead);
+            query = query.Where(n => n.Receipts.Any(r => r.AdministratorId == userId) == isRead);
 
         var count = await query.CountAsync(ct);
         var page = Math.Clamp(request.PageNumber, 1, Math.Max(1, (int)Math.Ceiling((double)count / request.PageSize)));
@@ -43,7 +43,7 @@ public sealed class GetNotificationsHandler(IApplicationDbContext db, ICurrentUs
         return new()
         {
             Items = await sorted.Skip((page - 1) * request.PageSize).Take(request.PageSize)
-                .Select(NotificationQueries.Project(adminId)).ToListAsync(ct),
+                .Select(NotificationQueries.Project(userId)).ToListAsync(ct),
             TotalCount = count,
             PageNumber = page,
             PageSize = request.PageSize

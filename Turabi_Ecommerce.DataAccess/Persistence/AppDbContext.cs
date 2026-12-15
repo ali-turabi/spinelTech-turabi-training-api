@@ -31,7 +31,6 @@ public class AppDbContext : DbContext, IApplicationDbContext
     public DbSet<ProductImage> ProductImages => Set<ProductImage>();
     public DbSet<Notification> Notifications => Set<Notification>();
     public DbSet<NotificationReceipt> NotificationReceipts => Set<NotificationReceipt>();
-    public DbSet<UserSession> UserSessions => Set<UserSession>();
 
     public DbSet<Order> Orders => Set<Order>();
     public DbSet<Cart> Carts => Set<Cart>();
@@ -100,6 +99,9 @@ public class AppDbContext : DbContext, IApplicationDbContext
 
         return await base.SaveChangesAsync(cancellationToken);
     }
+    public Task<bool> TryAcquireNotificationReadLockAsync(int userId, CancellationToken cancellationToken)
+        => TryAcquireTransactionLockAsync($"Turabi.NotificationRead.{userId}", 5000, cancellationToken);
+
     public Task<bool> TryAcquireInventoryCheckLockAsync(CancellationToken cancellationToken)
         => TryAcquireTransactionLockAsync("Turabi.InventoryCheck", 0, cancellationToken);
 

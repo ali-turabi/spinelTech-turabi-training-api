@@ -17,5 +17,5 @@ public sealed class GetUnreadNotificationsHandler(IApplicationDbContext db, ICur
     private readonly NotificationQueries queries = new(db, current);
 
     public async Task<DetailsResponseModel<int>> Handle(GetUnreadNotifications request, CancellationToken ct)
-        => new() { Success = true, Data = await queries.Unread(queries.AdministratorId).CountAsync(ct) };
+        => new() { Success = true, Data = await queries.Unread(queries.UserId).CountAsync(ct) };
 }

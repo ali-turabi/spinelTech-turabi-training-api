@@ -1,7 +1,6 @@
 using Turabi_Ecommerce.Application.Common.Constants;
 using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
-using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Domain.Entities;
 
 namespace Turabi_Ecommerce.Application.Common.Services;
@@ -28,7 +27,7 @@ public class SystemLookupService : ISystemLookupService
         _context = context;
     }
 
-    public async Task<SystemLookup> GetRequiredActiveLookupAsync(
+    private async Task<SystemLookup> GetRequiredActiveLookupAsync(
         string type,
         string code,
         CancellationToken cancellationToken = default)
@@ -239,63 +238,4 @@ public class SystemLookupService : ISystemLookupService
 
         return expectedName;
     }
-
-
-    public async Task<TemplateResult> RenderTemplateAsync(
-        string type,
-        string code,
-        IReadOnlyDictionary<string, string> values,
-        CancellationToken cancellationToken = default)
-    {
-        if (type != "EMAIL_TEMPLATE" &&
-            type != "NOTIFICATION_TEMPLATE")
-        {
-            throw new InvalidOperationException(
-                "Invalid template type.");
-        }
-
-        if (values is null)
-        {
-            throw new ArgumentNullException(nameof(values));
-        }
-
-        var lookup = await GetRequiredActiveLookupAsync(
-            type,
-            code,
-            cancellationToken);
-
-        if (string.IsNullOrWhiteSpace(lookup.Subject) ||
-            string.IsNullOrWhiteSpace(lookup.Body))
-        {
-            throw new InvalidOperationException(
-                $"Template '{type}/{code}' has no subject or body.");
-        }
-
-        string subject = lookup.Subject;
-        string body = lookup.Body;
-
-        foreach (var item in values)
-        {
-            string placeholder = "{" + item.Key + "}";
-
-            subject = subject.Replace(
-                placeholder,
-                item.Value,
-                StringComparison.Ordinal);
-
-            body = body.Replace(
-                placeholder,
-                item.Value,
-                StringComparison.Ordinal);
-        }
-
-        return new TemplateResult
-        {
-            SystemLookupId = lookup.Id,
-            Subject = subject,
-            Body = body
-        };
-    }
-
-
 }

@@ -4,8 +4,8 @@ using MediatR;
 using Turabi_Ecommerce.Application.Features.Images;
 using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
-using Turabi_Ecommerce.Application.Features.Products.Get.Queries;
 using Turabi_Ecommerce.Application.Features.Products.GetById.Queries;
+using Turabi_Ecommerce.Application.Features.Products.Dtos;
 
 namespace Turabi_Ecommerce.Application.Features.Products.GetById.Handlers;
 

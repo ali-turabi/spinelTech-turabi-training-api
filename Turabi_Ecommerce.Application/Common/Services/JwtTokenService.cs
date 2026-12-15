@@ -1,4 +1,4 @@
-﻿
+
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Security.Cryptography;
@@ -26,7 +26,6 @@ public class JwtTokenService : IJwtTokenService
 
     public async Task<string> GenerateAccessTokenAsync(
         User user,
-        Guid sessionId,
         CancellationToken cancellationToken = default)
     {
         var roleName = await _systemLookupService.GetRequiredRoleNameAsync(
@@ -47,8 +46,9 @@ public class JwtTokenService : IJwtTokenService
             Guid.NewGuid().ToString()),
 
         new Claim(
-            "sid",
-            sessionId.ToString()),
+            JwtRegisteredClaimNames.Iat,
+            EpochTime.GetIntDate(DateTime.UtcNow).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ClaimValueTypes.Integer64),
 
         new Claim(
             ClaimTypes.Role,

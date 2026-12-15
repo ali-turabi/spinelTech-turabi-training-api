@@ -1,38 +1,39 @@
-using Turabi_Ecommerce.Application.Common.Constants;
+using System.Data;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
-using System.Data;
+using Microsoft.Extensions.Logging;
+using Turabi_Ecommerce.Application.Common.Constants;
 using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Application.Features.Cart.Checkout.Commands;
-using Turabi_Ecommerce.Application.Features.Notifications;
-using Turabi_Ecommerce.Application.Features.Orders.Notifications;
+using Turabi_Ecommerce.Application.Features.Notifications.Dtos;
+using Turabi_Ecommerce.Application.Features.Orders.Notifications.Dtos;
 using Turabi_Ecommerce.Domain.Entities;
 
 namespace Turabi_Ecommerce.Application.Features.Cart.Checkout.Handlers;
 
-public class CheckoutCommandHandler
-    : IRequestHandler<CheckoutCommand, AbstractViewModel>
+public class CheckoutCommandHandler : IRequestHandler<CheckoutCommand, AbstractViewModel>
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly ISystemLookupService _systemLookupService;
-    private readonly IOrderNotificationService _orderNotificationService;
-    private readonly INotificationService _notifications;
+    private readonly ISystemHubService _systemHubService;
+    private readonly ILogger<CheckoutCommandHandler> _logger;
 
     public CheckoutCommandHandler(
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
         ISystemLookupService systemLookupService,
-        IOrderNotificationService orderNotificationService,
-        INotificationService notifications)
+        ISystemHubService systemHubService,
+        ILogger<CheckoutCommandHandler> logger)
     {
         _context = context;
         _currentUserService = currentUserService;
         _systemLookupService = systemLookupService;
-        _orderNotificationService = orderNotificationService;
-        _notifications = notifications;
+        _systemHubService = systemHubService;
+        _logger = logger;
     }
+
     public async Task<AbstractViewModel> Handle(
         CheckoutCommand request,
         CancellationToken cancellationToken)
@@ -64,29 +65,18 @@ public class CheckoutCommandHandler
                 cancellationToken);
 
         if (cart == null || !cart.CartItems.Any())
-        {
             return Fail("Your cart is empty.");
-        }
 
         decimal totalAmount = 0;
-
         foreach (var item in cart.CartItems)
         {
             if (item.Product.IsDeleted)
-            {
-                return Fail(
-                    $"Product {item.ProductId} is no longer available.");
-            }
+                return Fail($"Product {item.ProductId} is no longer available.");
 
-            if (item.Quantity <= 0 ||
-                item.Product.StockQuantity < item.Quantity)
-            {
-                return Fail(
-                    $"Insufficient stock for product {item.ProductId}.");
-            }
+            if (item.Quantity <= 0 || item.Product.StockQuantity < item.Quantity)
+                return Fail($"Insufficient stock for product {item.ProductId}.");
 
-            totalAmount += item.Quantity *
-                           item.Product.SellingPrice;
+            totalAmount += item.Quantity * item.Product.SellingPrice;
         }
 
         var order = new Order
@@ -116,20 +106,25 @@ public class CheckoutCommandHandler
         }
 
         _context.Orders.Add(order);
-
-        // Delete cart items, but keep the Cart itself.
         _context.CartItems.RemoveRange(cart.CartItems);
-
         await _context.SaveChangesAsync(cancellationToken);
 
-        var notification = _notifications.AddOrder(order.Id, "NewOrder", "New order", "A customer completed checkout.");
-        var customerNotice = await _notifications.AddCustomerOrderAsync(order.Id, order.UserId, "OrderPlaced", "Order placed", "We received your order.", cancellationToken);
+        var notification = new Notification
+        {
+            Title = $"New order #{order.Id}",
+            Message = "A customer completed checkout.",
+            NotificationType = "NewOrder",
+            Category = "Orders",
+            Severity = "Info",
+            RelatedEntityType = "Order",
+            RelatedEntityId = order.Id
+        };
+        _context.Notifications.Add(notification);
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        await _notifications.PublishAsync(NotificationEvent.Created, notification);
-        if (customerNotice is not null)
-            await _notifications.PublishAsync(NotificationEvent.Created, customerNotice);
-        await _orderNotificationService.OrderCreatedAsync(order.Id, cancellationToken);
+
+        await BroadcastAdminNotificationAsync(notification, cancellationToken);
+        await BroadcastOrderCreatedAsync(order.Id, cancellationToken);
 
         return new AbstractViewModel
         {
@@ -139,13 +134,93 @@ public class CheckoutCommandHandler
         };
     }
 
-    private static AbstractViewModel Fail(string message)
+    private async Task BroadcastAdminNotificationAsync(Notification notification, CancellationToken ct)
     {
-        return new AbstractViewModel
+        try
         {
-            Success = false,
-            Message = message,
-            Errors = new List<string> { message }
-        };
+            await _systemHubService.NotificationCreatedAsync(
+                NotificationDto.From(notification),
+                recipientId: null,
+                customerOnly: false,
+                ct);
+        }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(exception, "Notification {NotificationId} was saved but could not be broadcast", notification.Id);
+        }
     }
+
+    private async Task BroadcastOrderCreatedAsync(int orderId, CancellationToken ct)
+    {
+        var order = await GetOrderNotificationAsync(orderId, ct);
+        if (order is null)
+            return;
+
+        try
+        {
+            await _systemHubService.OrderCreatedAsync(order, ct);
+        }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogError(exception, "Failed to send OrderCreated for order {OrderId}", orderId);
+        }
+    }
+
+    private async Task<OrderNotificationDto?> GetOrderNotificationAsync(int orderId, CancellationToken ct)
+    {
+        try
+        {
+            var order = await _context.Orders.AsNoTracking()
+                .Where(o => o.Id == orderId && !o.IsDeleted)
+                .Select(o => new
+                {
+                    o.Id,
+                    o.UserId,
+                    o.OrderDate,
+                    o.TotalAmount,
+                    o.IsRead,
+                    o.Status,
+                    Items = o.OrderItems.Where(i => !i.IsDeleted).OrderBy(i => i.Id)
+                        .Select(i => new OrderNotificationItemDto
+                        {
+                            Id = i.Id,
+                            ProductId = i.ProductId,
+                            ProductName = i.Product.Name,
+                            Quantity = i.Quantity,
+                            UnitPrice = i.UnitPrice,
+                            TotalPrice = i.Quantity * i.UnitPrice
+                        }).ToList()
+                })
+                .FirstOrDefaultAsync(ct);
+
+            if (order is null)
+                return null;
+
+            var statusNames = await _systemLookupService
+                .GetRequiredOrderStatusNamesAsync(new[] { order.Status }, ct);
+            return new OrderNotificationDto
+            {
+                Id = order.Id,
+                UserId = order.UserId,
+                OrderDate = order.OrderDate,
+                TotalAmount = order.TotalAmount,
+                IsRead = order.IsRead,
+                StatusId = order.Status,
+                Status = statusNames[order.Status],
+                Items = order.Items
+            };
+        }
+        catch (Exception exception) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogError(exception, "Failed to prepare notification for order {OrderId}", orderId);
+            return null;
+        }
+    }
+
+    private static AbstractViewModel Fail(string message) => new()
+    {
+        Success = false,
+        Message = message,
+        Errors = new List<string> { message }
+    };
 }

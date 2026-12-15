@@ -1,4 +1,4 @@
-﻿using MediatR;
+using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Common.Models;
@@ -50,53 +50,18 @@ public class LogoutCommandHandler
         var tokenHash = _jwtTokenService.HashRefreshToken(
             request.RefreshToken);
 
-        // Find refresh token with its session
-        var storedToken = await _context.RefreshTokens
-            .Include(x => x.Session)
-            .FirstOrDefaultAsync(
-                x => x.TokenHash == tokenHash &&
-                     x.UserId == currentUserId.Value,
-                cancellationToken);
-
-        if (storedToken is null ||
-            storedToken.Session is null ||
-            storedToken.Session.UserId != currentUserId.Value)
-        {
-            return new()
-            {
-                Success = false,
-                Message = "Invalid refresh token."
-            };
-        }
-
-        var session = storedToken.Session;
-
-        if (!session.IsActive)
-        {
-            return new()
-            {
-                Success = false,
-                Message = "Session already revoked."
-            };
-        }
-
-        // Revoke the entire session
-        session.RevokedAt = DateTime.UtcNow;
-
-        // Revoke all active refresh tokens of this session
-        var refreshTokens = await _context.RefreshTokens
-            .Where(x => x.SessionId == session.Id &&
-                        x.RevokedAt == null)
-            .ToListAsync(cancellationToken);
-
         var now = DateTime.UtcNow;
+        var updatedBy = currentUserId.Value.ToString();
+        var tokens = _context.RefreshTokens.Where(token =>
+            token.TokenHash == tokenHash && token.UserId == currentUserId.Value && !token.IsDeleted);
+        var revoked = await tokens.Where(token => token.RevokedAt == null)
+            .ExecuteUpdateAsync(update => update
+                .SetProperty(token => token.RevokedAt, now)
+                .SetProperty(token => token.UpdatedAt, now)
+                .SetProperty(token => token.UpdatedBy, updatedBy), cancellationToken);
 
-        foreach (var token in refreshTokens)
-        {
-            token.RevokedAt = now;
-        }
-
-        await _context.SaveChangesAsync(cancellationToken);
+        if (revoked == 0 && !await tokens.AnyAsync(cancellationToken))
+            return new() { Success = false, Message = "Invalid refresh token." };
 
         return new()
         {

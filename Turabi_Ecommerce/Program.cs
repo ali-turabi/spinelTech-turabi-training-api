@@ -1,12 +1,13 @@
+using System.Globalization;
 using Turabi_Ecommerce.BackgroundServices;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.StaticFiles;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using System.Security.Claims;
 using System.Text;
-using MediatR;
 using Turabi_Ecommerce.Application;
 using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Common.Settings;
@@ -54,20 +55,13 @@ builder.Services
 
         options.Events = new JwtBearerEvents
         {
-            OnAuthenticationFailed = context =>
-            {
-                if (builder.Environment.IsDevelopment())
-                    Console.WriteLine("JWT AUTHENTICATION FAILED: " + context.Exception.Message);
-                return Task.CompletedTask;
-            },
-
             OnMessageReceived = context =>
             {
                 var accessToken = context.Request.Query["access_token"];
                 var path = context.HttpContext.Request.Path;
 
                 if (!string.IsNullOrEmpty(accessToken) &&
-                    (path.StartsWithSegments("/hubs/orders") || path.StartsWithSegments("/hubs/notifications")))
+                    path.StartsWithSegments("/hubs/system"))
                 {
                     context.Token = accessToken;
                 }
@@ -75,28 +69,14 @@ builder.Services
                 return Task.CompletedTask;
             },
 
-            OnChallenge = context =>
-            {
-                if (builder.Environment.IsDevelopment())
-                    Console.WriteLine("JWT CHALLENGE: " +
-                        (context.AuthenticateFailure?.Message ?? "No authentication details"));
-                return Task.CompletedTask;
-            },
             OnTokenValidated = async context =>
             {
                 var userIdValue = context.Principal?.FindFirst("sub")?.Value;
-                var sessionIdValue = context.Principal?.FindFirst("sid")?.Value;
-                if (builder.Environment.IsDevelopment())
-                {
-                    Console.WriteLine($"JWT UserId: {userIdValue}");
-                    Console.WriteLine($"JWT SessionId: {sessionIdValue}");
-                }
 
-                if (!int.TryParse(userIdValue, out var userId) ||
-                    !Guid.TryParse(sessionIdValue, out var sessionId))
+                if (context.Principal?.Identity is not ClaimsIdentity identity ||
+                    !int.TryParse(userIdValue, out var userId) ||
+                    !long.TryParse(context.Principal?.FindFirst("iat")?.Value, out _))
                 {
-                    if (builder.Environment.IsDevelopment())
-                        Console.WriteLine("JWT ERROR: Invalid token claims.");
                     context.Fail("Invalid token claims.");
                     return;
                 }
@@ -105,28 +85,6 @@ builder.Services
                 try
                 {
                     var db = context.HttpContext.RequestServices.GetRequiredService<AppDbContext>();
-                    var now = DateTime.UtcNow;
-                    var session = await db.UserSessions.AsNoTracking()
-                        .Where(x => x.Id == sessionId &&
-                                       x.UserId == userId &&
-                                       x.RevokedAt == null &&
-                                       !x.IsDeleted &&
-                                       !x.User.IsDeleted &&
-                                       x.RefreshTokens.Any(t => !t.IsDeleted && t.RevokedAt == null && t.ExpiresAt > now))
-                        .Select(x => new { x.LastActivityAt })
-                        .FirstOrDefaultAsync(requestAborted);
-
-                    if (builder.Environment.IsDevelopment())
-                        Console.WriteLine($"JWT Session Active: {session is not null}");
-
-                    if (session is null)
-                    {
-                        if (builder.Environment.IsDevelopment())
-                            Console.WriteLine("JWT ERROR: Session is revoked or invalid.");
-                        context.Fail("Session is revoked or invalid.");
-                        return;
-                    }
-
                     var user = await db.Users.AsNoTracking()
                         .FirstOrDefaultAsync(x => x.Id == userId && !x.IsDeleted && x.IsActive,
                             requestAborted);
@@ -156,17 +114,12 @@ builder.Services
                         context.Fail("Token role does not match the user role.");
                         return;
                     }
-                    var interval = Math.Clamp(builder.Configuration.GetValue("Sessions:ActivityIntervalMinutes", 5), 1, 1440);
-                    var cutoff = now.AddMinutes(-interval);
-                    if (session.LastActivityAt is null || session.LastActivityAt <= cutoff)
-                    {
-                        await db.UserSessions.Where(s => s.Id == sessionId && s.RevokedAt == null &&
-                                (s.LastActivityAt == null || s.LastActivityAt <= cutoff))
-                            .ExecuteUpdateAsync(setters => setters.SetProperty(s => s.LastActivityAt, now), requestAborted);
-                    }
 
-                    if (builder.Environment.IsDevelopment())
-                        Console.WriteLine("JWT SUCCESS: Authentication passed.");
+                    foreach (var claim in identity.FindAll(ClaimTypes.NameIdentifier).ToArray())
+                        identity.RemoveClaim(claim);
+
+                    identity.AddClaim(new Claim(
+                        ClaimTypes.NameIdentifier, user.Id.ToString(CultureInfo.InvariantCulture)));
                 }
                 catch (OperationCanceledException) when (requestAborted.IsCancellationRequested)
                 {
@@ -193,10 +146,9 @@ builder.Services.AddApplication(builder.Configuration);
 builder.Services.AddControllers();
 builder.Services.AddHttpContextAccessor();
 builder.Services.AddSignalR();
+builder.Services.AddScoped<ISystemHubService, SystemHubService>();
 builder.Services.AddSingleton<IFileStorageService, LocalImageStorageService>();
 builder.Services.AddScoped<ICurrentUserService, CurrentUserService>();
-builder.Services.AddMediatR(cfg =>
-    cfg.RegisterServicesFromAssembly(typeof(Program).Assembly));
 builder.Services.AddHostedService<LowStockBackgroundService>();
 
 // Swagger
@@ -225,34 +177,33 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-// Serve the storefront and its assets on the API origin.
-var imageRoot = LocalImageStorageService.ImageRoot(app.Environment, app.Configuration);
 var webRoot = app.Environment.WebRootPath ?? Path.Combine(app.Environment.ContentRootPath, "wwwroot");
-Directory.CreateDirectory(webRoot);
-var storefrontFiles = new StorefrontFileProvider(new PhysicalFileProvider(webRoot), Path.GetFileName(imageRoot));
-app.UseDefaultFiles(new DefaultFilesOptions { FileProvider = storefrontFiles });
-app.UseStaticFiles(new StaticFileOptions { FileProvider = storefrontFiles });
+var uploadsRoot = Path.Combine(webRoot, "uploads");
+Directory.CreateDirectory(uploadsRoot);
 
-var imageContentTypes = new Microsoft.AspNetCore.StaticFiles.FileExtensionContentTypeProvider();
-imageContentTypes.Mappings[".jfif"] = "image/jpeg";
-
-foreach (var folder in new[] { "products", "categories", "banners", "defaults" })
+app.UseStaticFiles(new StaticFileOptions
 {
-    var directory = folder == "defaults" ? Path.Combine(webRoot, "uploads", folder) : Path.Combine(imageRoot, folder);
-    Directory.CreateDirectory(directory);
-    app.UseStaticFiles(new StaticFileOptions
+    FileProvider = new PhysicalFileProvider(uploadsRoot),
+    RequestPath = "/uploads",
+    ContentTypeProvider = new FileExtensionContentTypeProvider(new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
     {
-        ContentTypeProvider = imageContentTypes,
-        FileProvider = new PublicImageFileProvider(new PhysicalFileProvider(directory), folder == "defaults"),
-        RequestPath = $"/uploads/{folder}",
-        OnPrepareResponse = context =>
-        {
-            context.Context.Response.Headers.CacheControl = folder == "defaults"
-                ? "public, max-age=86400" : "public, max-age=31536000, immutable";
-            context.Context.Response.Headers.XContentTypeOptions = "nosniff";
-        }
-    });
-}
+        [".jpg"] = "image/jpeg",
+        [".jpeg"] = "image/jpeg",
+        [".jfif"] = "image/jpeg",
+        [".png"] = "image/png",
+        [".webp"] = "image/webp",
+        [".svg"] = "image/svg+xml"
+    }),
+    OnPrepareResponse = context =>
+    {
+        var path = context.Context.Request.Path;
+        var headers = context.Context.Response.Headers;
+        headers.CacheControl = path.StartsWithSegments("/uploads/defaults") ? "public, max-age=86400" :
+            path.StartsWithSegments("/uploads/users") ? "public, no-cache" :
+            "public, max-age=31536000, immutable";
+        headers.XContentTypeOptions = "nosniff";
+    }
+});
 
 app.UseRouting();
 app.UseCors("AngularLocal");
@@ -260,12 +211,7 @@ app.UseCors("AngularLocal");
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapControllers();
-app.MapHub<OrdersHub>("/hubs/orders", options =>
-{
-    options.CloseOnAuthenticationExpiration = true;
-});
-
-app.MapHub<NotificationsHub>("/hubs/notifications", options =>
+app.MapHub<SystemHub>("/hubs/system", options =>
 {
     options.CloseOnAuthenticationExpiration = true;
 });

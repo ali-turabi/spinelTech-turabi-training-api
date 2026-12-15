@@ -17,7 +17,6 @@ public interface IApplicationDbContext
     DbSet<ProductImage> ProductImages { get; }
     DbSet<Notification> Notifications { get; }
     DbSet<NotificationReceipt> NotificationReceipts { get; }
-    DbSet<UserSession> UserSessions { get; }
 
     DbSet<Order> Orders { get; }
 
@@ -28,6 +27,7 @@ public interface IApplicationDbContext
 
     DbSet<EmailMessage> EmailMessages { get; }
     Task<bool> TryAcquireImageLockAsync(ImageFolder folder, int id, CancellationToken cancellationToken);
+    Task<bool> TryAcquireNotificationReadLockAsync(int userId, CancellationToken cancellationToken);
     Task<bool> TryAcquireInventoryCheckLockAsync(CancellationToken cancellationToken);
     Task<int> SaveChangesAsync(
         CancellationToken cancellationToken = default);

@@ -8,21 +8,12 @@ public sealed class LocalImageStorageService(IWebHostEnvironment environment, IC
     ILogger<LocalImageStorageService> logger) : IFileStorageService
 {
     private static readonly SemaphoreSlim DecodeSlots = new(2);
-    private readonly string root = ImageRoot(environment, config);
+    private readonly string root = Path.Combine(
+        environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot"), "uploads");
     private readonly long maxBytes = Math.Clamp(config.GetValue("Images:MaxBytes", 5242880L), 1024, 5242880);
     private readonly int maxDimension = Math.Clamp(config.GetValue("Images:MaxDimension", 4096), 128, 4096);
     private readonly string[] formats = config.GetSection("Images:AllowedFormats").Get<string[]>() ?? ["jpeg", "png", "webp"];
     public int MaxProductImages { get; } = Math.Clamp(config.GetValue("Images:MaxProductImages", 8), 1, 8);
-
-    internal static string ImageRoot(IWebHostEnvironment environment, IConfiguration config)
-    {
-        var segment = config.GetValue("Images:StorageDirectory", "uploads");
-        if (string.IsNullOrWhiteSpace(segment) || segment.Length > 40 ||
-            segment.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not '-' and not '_'))
-            throw new InvalidOperationException("Images:StorageDirectory must be a safe child directory name.");
-        var webRoot = environment.WebRootPath ?? Path.Combine(environment.ContentRootPath, "wwwroot");
-        return Path.Combine(webRoot, segment);
-    }
 
     private static string Segment(ImageFolder folder) => folder switch
     {
@@ -111,18 +102,6 @@ public sealed class LocalImageStorageService(IWebHostEnvironment environment, IC
         return Task.CompletedTask;
     }
 
-    public Task<Stream?> OpenAsync(ImageFolder folder, string path, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        try
-        {
-            return Task.FromResult<Stream?>(new FileStream(Resolve(folder, path), FileMode.Open,
-                FileAccess.Read, FileShare.Read | FileShare.Delete, 81920, FileOptions.Asynchronous));
-        }
-        catch (FileNotFoundException) { return Task.FromResult<Stream?>(null); }
-        catch (DirectoryNotFoundException) { return Task.FromResult<Stream?>(null); }
-    }
-
     private string Resolve(ImageFolder folder, string path)
     {
         var segment = Segment(folder);
@@ -135,7 +114,7 @@ public sealed class LocalImageStorageService(IWebHostEnvironment environment, IC
         return Path.Combine(root, segment, name);
     }
 
-    internal static bool IsStoredImageName(string name) =>
+    private static bool IsStoredImageName(string name) =>
         name.Length > 32 && Guid.TryParseExact(name[..32], "N", out _) &&
         name[32..] is ".jpg" or ".jpeg" or ".jfif" or ".png" or ".webp";
 

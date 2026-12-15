@@ -1,4 +1,4 @@
-﻿
+
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Turabi_Ecommerce.Domain.Entities;
@@ -41,13 +41,5 @@ public class RefreshTokenConfiguration
         builder.Ignore(x => x.IsExpired);
         builder.Ignore(x => x.IsRevoked);
         builder.Ignore(x => x.IsActive);
-
-        builder.Property(x => x.SessionId)
-    .IsRequired();
-
-        builder.HasOne(x => x.Session)
-            .WithMany(x => x.RefreshTokens)
-            .HasForeignKey(x => x.SessionId)
-            .OnDelete(DeleteBehavior.NoAction);
     }
 }

@@ -7,12 +7,6 @@
     <RootNamespace>Turabi_Ecommerce</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Remove="Extensions\**" />
-    <Content Remove="Extensions\**" />
-    <EmbeddedResource Remove="Extensions\**" />
-    <None Remove="Extensions\**" />
-  </ItemGroup>
-  <ItemGroup>
     <PackageReference Include="SkiaSharp" Version="4.158.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.0" />
@@ -22,9 +16,6 @@
     <PackageReference Include="Swashbuckle.AspNetCore" Version="11.0.0" />
     <ProjectReference Include="..\Turabi_Ecommerce.Application\Turabi_Ecommerce.Application.csproj" />
     <ProjectReference Include="..\Turabi_Ecommerce.DataAccess\Turabi_Ecommerce.DataAccess.csproj" />
-  </ItemGroup>
-  <ItemGroup>
-    <Folder Include="wwwroot\" />
   </ItemGroup>
   <ItemGroup>
     <Content Update="wwwroot/uploads/**/*" CopyToPublishDirectory="Never" />

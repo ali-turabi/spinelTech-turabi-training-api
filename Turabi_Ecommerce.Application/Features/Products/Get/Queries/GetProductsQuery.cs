@@ -2,6 +2,7 @@ using MediatR;
 using System.ComponentModel.DataAnnotations;
 using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Application.Common.Pagination;
+using Turabi_Ecommerce.Application.Features.Products.Dtos;
 
 namespace Turabi_Ecommerce.Application.Features.Products.Get.Queries;
 

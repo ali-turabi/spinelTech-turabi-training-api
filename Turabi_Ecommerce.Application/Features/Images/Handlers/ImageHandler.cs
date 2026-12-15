@@ -7,6 +7,7 @@ using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Domain.Entities;
+using Turabi_Ecommerce.Application.Features.Images.Change.Dtos;
 
 namespace Turabi_Ecommerce.Application.Features.Images.Handlers;
 
@@ -14,8 +15,7 @@ public sealed class ImageHandler(IApplicationDbContext db, IFileStorageService s
     : IRequestHandler<GetProductImages, DetailsResponseModel<IReadOnlyList<ProductImageDto>>>,
       IRequestHandler<ChangeProductImages, DetailsResponseModel<IReadOnlyList<ProductImageDto>>>,
       IRequestHandler<ChangeCategoryImage, DetailsResponseModel<string>>,
-      IRequestHandler<ChangeProfileImage, DetailsResponseModel<string>>,
-      IRequestHandler<GetProfileImage, StoredProfileImage?>
+      IRequestHandler<ChangeProfileImage, DetailsResponseModel<string>>
 {
     private IQueryable<ProductImage> ActiveImages(int productId) => db.ProductImages
         .Where(i => i.ProductId == productId && !i.IsDeleted)
@@ -153,15 +153,6 @@ public sealed class ImageHandler(IApplicationDbContext db, IFileStorageService s
             return account is null ? null : (account.ProfileImagePath, (Action<string?>)(path => account.ProfileImagePath = path));
         }, ct);
 
-    public async Task<StoredProfileImage?> Handle(GetProfileImage request, CancellationToken ct)
-    {
-        var path = await db.Users.AsNoTracking().Where(u => u.Id == user.UserId && !u.IsDeleted)
-            .Select(u => u.ProfileImagePath).SingleOrDefaultAsync(ct);
-        if (path is null) return null;
-        var stream = await storage.OpenAsync(ImageFolder.Users, path, ct);
-        return stream is null ? null : new StoredProfileImage(stream, Path.GetExtension(path));
-    }
-
     private async Task<DetailsResponseModel<string>> ChangeSingle(ImageFolder folder, int ownerId, ImageUpload? file,
         Func<Task<(string? Current, Action<string?> Set)?>> load, CancellationToken ct)
     {
@@ -180,7 +171,7 @@ public sealed class ImageHandler(IApplicationDbContext db, IFileStorageService s
             committed = true;
             if (item.Current is not null)
                 await storage.DeleteAsync(folder, item.Current, CancellationToken.None);
-            return new() { Success = true, Data = folder == ImageFolder.Users ? null : path };
+            return new() { Success = true, Data = path };
         }
         finally
         {

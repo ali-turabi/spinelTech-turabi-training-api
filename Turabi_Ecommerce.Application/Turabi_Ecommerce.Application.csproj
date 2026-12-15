@@ -1,16 +1,4 @@
-<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup>
-  <Compile Remove="Features\Account\Commands\**" />
-  <Compile Remove="Features\Account\Profile\Commands\**" />
-  <Compile Remove="Features\Account\Users\**" />
-  <EmbeddedResource Remove="Features\Account\Commands\**" />
-  <EmbeddedResource Remove="Features\Account\Profile\Commands\**" />
-  <EmbeddedResource Remove="Features\Account\Users\**" />
-  <None Remove="Features\Account\Commands\**" />
-  <None Remove="Features\Account\Profile\Commands\**" />
-  <None Remove="Features\Account\Users\**" />
-</ItemGroup><ItemGroup><PackageReference Include="BCrypt.Net-Next" Version="4.2.0" /><PackageReference Include="MediatR" Version="14.3.0" /><PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" /><PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" /><PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
+<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable></PropertyGroup><ItemGroup><PackageReference Include="BCrypt.Net-Next" Version="4.2.0" /><PackageReference Include="MediatR" Version="14.3.0" /><PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.15" /><PackageReference Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" /><PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.23.0" />
     <!-- Pin the patched version required by GHSA-jhxf-6qff-p2jg. -->
     <PackageReference Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
-    <ProjectReference Include="..\Turabi_Ecommerce.Domain\Turabi_Ecommerce.Domain.csproj" /></ItemGroup><ItemGroup>
-  <Folder Include="Features\Account\Profile\Queries\" />
-</ItemGroup></Project>
+      <ProjectReference Include="..\Turabi_Ecommerce.Domain\Turabi_Ecommerce.Domain.csproj" /></ItemGroup></Project>

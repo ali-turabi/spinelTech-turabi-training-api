@@ -31,11 +31,11 @@ public sealed class NotificationsController : ControllerBase
     public async Task<IActionResult> Unread(CancellationToken ct)
         => Ok(await _mediator.Send(new GetUnreadNotifications(), ct));
 
-    [HttpPost("{id:int}/read")]
-    public async Task<IActionResult> Read(int id, CancellationToken ct)
+    [HttpPost("read-all")]
+    public async Task<IActionResult> ReadAll(CancellationToken ct)
     {
-        var response = await _mediator.Send(new ReadNotifications(id), ct);
-        return response.Success ? Ok(response) : NotFound(response);
+        var response = await _mediator.Send(new ReadNotifications(), ct);
+        return response.Success ? Ok(response) : Conflict(response);
     }
 
 }

@@ -3,6 +3,7 @@ using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
 using Turabi_Ecommerce.Application.Features.Cart.Get.Queries;
+using Turabi_Ecommerce.Application.Features.Cart.Get.Dtos;
 
 namespace Turabi_Ecommerce.Application.Features.Cart.Get.Handlers;
 

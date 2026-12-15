@@ -17,7 +17,4 @@ public class User : BaseEntity
     public string PasswordHash { get; set; } = string.Empty;
 
     public string Role { get; set; } = "CUSTOMER";
-
-    public ICollection<UserSession> Sessions { get; set; }
-        = new List<UserSession>();
 }

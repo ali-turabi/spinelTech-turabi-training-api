@@ -1,5 +1,3 @@
-using Turabi_Ecommerce.Application.Features.Account.Sessions.Commands;
-using Turabi_Ecommerce.Application.Features.Account.Sessions.Queries;
 using System.ComponentModel.DataAnnotations;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
@@ -66,7 +64,6 @@ public class AccountController : ControllerBase
         [FromBody] LoginCommand command,
         CancellationToken cancellationToken)
     {
-        command.UserAgent = Request.Headers.UserAgent.ToString();
         var result = await _mediator.Send(
             command,
             cancellationToken);
@@ -122,43 +119,4 @@ public class AccountController : ControllerBase
             ? Ok(result)
             : BadRequest(result);
     }
-
-    [Authorize]
-    [HttpGet("sessions")]
-    public async Task<IActionResult> Sessions(CancellationToken ct)
-    {
-        if (SessionIdentity() is not { } identity) return Unauthorized();
-        return Ok(await _mediator.Send(new GetSessionsQuery(identity.UserId, identity.SessionId), ct));
-    }
-
-    [Authorize]
-    [HttpPost("sessions/{sessionId:guid}/revoke")]
-    public async Task<IActionResult> RevokeSession(Guid sessionId, CancellationToken ct)
-    {
-        if (SessionIdentity() is not { } identity) return Unauthorized();
-        var revoked = await _mediator.Send(new RevokeSessionsCommand(identity.UserId, identity.SessionId, sessionId), ct);
-        return revoked.Count == 0 ? NotFound() : NoContent();
-    }
-
-    [Authorize]
-    [HttpPost("sessions/revoke-others")]
-    public Task<IActionResult> RevokeOthers(CancellationToken ct) => RevokeSessions(true, ct);
-
-    [Authorize]
-    [HttpPost("sessions/revoke-all")]
-    public Task<IActionResult> RevokeAll(CancellationToken ct) => RevokeSessions(false, ct);
-
-    private async Task<IActionResult> RevokeSessions(bool keepCurrent, CancellationToken ct)
-    {
-        if (SessionIdentity() is not { } identity) return Unauthorized();
-        await _mediator.Send(new RevokeSessionsCommand(identity.UserId, identity.SessionId, KeepCurrent: keepCurrent), ct);
-        return NoContent();
-    }
-
-    private (int UserId, Guid SessionId)? SessionIdentity() =>
-        int.TryParse(User.FindFirst("sub")?.Value, out var userId) &&
-        Guid.TryParse(User.FindFirst("sid")?.Value, out var sessionId)
-            ? (userId, sessionId)
-            : null;
 }
-
