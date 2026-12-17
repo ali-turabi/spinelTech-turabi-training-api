@@ -17,7 +17,9 @@ public class GetAllSystemLookupsQueryHandler : IRequestHandler<GetAllSystemLooku
         if (!string.IsNullOrWhiteSpace(request.Type))
         {
             string type = request.Type.Trim().ToUpperInvariant();
-            query = request.MatchPartialType
+            query = type == "OTHER"
+                ? query.Where(x => x.Type != "EMAIL_TEMPLATE" && x.Type != "NOTIFICATION_TEMPLATE")
+                : request.MatchPartialType
                 ? query.Where(x => x.Type.Contains(type))
                 : query.Where(x => x.Type == type);
         }

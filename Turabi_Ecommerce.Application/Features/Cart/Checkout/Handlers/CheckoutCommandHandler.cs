@@ -1,3 +1,4 @@
+using Turabi_Ecommerce.Application.Common.Services;
 using System.Data;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public class CheckoutCommandHandler : IRequestHandler<CheckoutCommand, AbstractV
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly ISystemLookupService _systemLookupService;
+    private readonly NotificationTemplates _templates;
     private readonly ISystemHubService _systemHubService;
     private readonly ILogger<CheckoutCommandHandler> _logger;
 
@@ -24,12 +26,14 @@ public class CheckoutCommandHandler : IRequestHandler<CheckoutCommand, AbstractV
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
         ISystemLookupService systemLookupService,
+        NotificationTemplates templates,
         ISystemHubService systemHubService,
         ILogger<CheckoutCommandHandler> logger)
     {
         _context = context;
         _currentUserService = currentUserService;
         _systemLookupService = systemLookupService;
+        _templates = templates;
         _systemHubService = systemHubService;
         _logger = logger;
     }
@@ -109,10 +113,11 @@ public class CheckoutCommandHandler : IRequestHandler<CheckoutCommand, AbstractV
         _context.CartItems.RemoveRange(cart.CartItems);
         await _context.SaveChangesAsync(cancellationToken);
 
+        var text = await _templates.ResolveAsync("ADMIN_NEW_ORDER", cancellationToken, ("OrderId", order.Id));
         var notification = new Notification
         {
-            Title = $"New order #{order.Id}",
-            Message = "A customer completed checkout.",
+            Title = text.Title,
+            Message = text.Message,
             NotificationType = "NewOrder",
             Category = "Orders",
             Severity = "Info",

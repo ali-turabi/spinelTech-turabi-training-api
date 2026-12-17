@@ -1,3 +1,4 @@
+using Turabi_Ecommerce.Application.Common.Services;
 using System.Data;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, Abs
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly ISystemLookupService _systemLookupService;
+    private readonly NotificationTemplates _templates;
     private readonly ISystemHubService _systemHubService;
     private readonly ILogger<CancelOrderCommandHandler> _logger;
 
@@ -24,12 +26,14 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, Abs
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
         ISystemLookupService systemLookupService,
+        NotificationTemplates templates,
         ISystemHubService systemHubService,
         ILogger<CancelOrderCommandHandler> logger)
     {
         _context = context;
         _currentUserService = currentUserService;
         _systemLookupService = systemLookupService;
+        _templates = templates;
         _systemHubService = systemHubService;
         _logger = logger;
     }
@@ -84,10 +88,11 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, Abs
         order.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(cancellationToken);
 
-        var notification = AddOrderNotification(
-            order.Id, "OrderCancelled", "Order cancelled", "The customer cancelled the order.");
+        var adminText = await _templates.ResolveAsync("ADMIN_ORDER_CANCELLED", cancellationToken, ("OrderId", order.Id));
+        var customerText = await _templates.ResolveAsync("CUSTOMER_ORDER_CANCELLED", cancellationToken, ("OrderId", order.Id));
+        var notification = AddOrderNotification(order.Id, "OrderCancelled", adminText.Title, adminText.Message);
         var customerNotice = await AddCustomerOrderNotificationAsync(
-            order.Id, order.UserId, "OrderCancelled", "Order cancelled", "Your order was cancelled.", cancellationToken);
+            order.Id, order.UserId, "OrderCancelled", customerText.Title, customerText.Message, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -108,7 +113,7 @@ public class CancelOrderCommandHandler : IRequestHandler<CancelOrderCommand, Abs
     {
         var notification = new Notification
         {
-            Title = $"{title} #{orderId}", Message = message, NotificationType = type,
+            Title = title, Message = message, NotificationType = type,
             Category = "Orders", Severity = "Info", RelatedEntityType = "Order",
             RelatedEntityId = orderId, RecipientId = recipientId
         };

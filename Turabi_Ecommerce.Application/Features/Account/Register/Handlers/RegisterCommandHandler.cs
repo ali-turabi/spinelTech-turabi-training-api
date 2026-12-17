@@ -23,10 +23,10 @@ public class RegisterCommandHandler : IRequestHandler<RegisterCommand, AbstractV
     public async Task<AbstractViewModel> Handle(RegisterCommand request, CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(request.FullName) || string.IsNullOrWhiteSpace(request.Email) || string.IsNullOrWhiteSpace(request.Password))
-            return new() { Success = false, Message = "All fields are required." };
+            return new() { Success = false, NotificationCode = "UI_REGISTER_REQUIRED", Message = "All fields are required." };
         var email = request.Email.Trim();
         if (await _context.Users.AnyAsync(x => x.Email == email, cancellationToken))
-            return new() { Success = false, Message = "Email already exists." };
+            return new() { Success = false, NotificationCode = "UI_EMAIL_TAKEN", Message = "Email already exists." };
 
         await _systemLookupService.GetRequiredRoleNameAsync(
             SystemLookupKeys.Customer, cancellationToken);

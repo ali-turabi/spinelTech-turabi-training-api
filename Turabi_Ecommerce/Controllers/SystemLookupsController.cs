@@ -1,3 +1,4 @@
+using Turabi_Ecommerce.Application.Common.Services;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -17,6 +18,11 @@ public class SystemLookupsController : ControllerBase
     {
         _mediator = mediator;
     }
+
+    [AllowAnonymous]
+    [HttpGet("toast-templates")]
+    public async Task<IActionResult> ToastTemplates(CancellationToken ct)
+        => Ok(await _mediator.Send(new GetToastTemplates(), ct));
 
     [HttpPost("add/{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] AddSystemLookupCommand command, CancellationToken ct)

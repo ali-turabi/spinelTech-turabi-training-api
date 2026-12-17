@@ -1,3 +1,4 @@
+using Turabi_Ecommerce.Application.Common.Services;
 using System.Data;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -11,6 +12,7 @@ namespace Turabi_Ecommerce.Application.Features.Inventory.Check.Handlers;
 
 public sealed class CheckInventoryHandler(
     IApplicationDbContext db,
+    NotificationTemplates templates,
     ISystemHubService systemHubService,
     ILogger<CheckInventoryHandler> logger)
     : IRequestHandler<CheckInventory>
@@ -54,10 +56,11 @@ public sealed class CheckInventoryHandler(
 
                     if (!product.IsDeleted)
                     {
+                        var restored = await templates.ResolveAsync("STOCK_RESTORED", ct, ("ProductName", product.Name));
                         created.Add(new Notification
                         {
-                            Title = "Stock restored",
-                            Message = $"{product.Name} is back in stock.",
+                            Title = restored.Title,
+                            Message = restored.Message,
                             Category = "Inventory",
                             Severity = "Info",
                             NotificationType = "StockRestored",
@@ -74,12 +77,12 @@ public sealed class CheckInventoryHandler(
 
                 var current = alerts.SingleOrDefault(alert => alert.IsActiveStockAlert);
                 var empty = product.StockQuantity == 0;
-                var message = empty ? $"{product.Name} is out of stock." :
-                    $"{product.Name} has only {product.StockQuantity} units remaining.";
+                var text = await templates.ResolveAsync(empty ? "STOCK_EMPTY" : "STOCK_LOW", ct,
+                    ("ProductName", product.Name), ("Quantity", product.StockQuantity));
                 if (current is not null)
                 {
                     if (current.StockQuantity == product.StockQuantity &&
-                        current.LowStockThreshold == product.LowStockThreshold && current.Message == message)
+                        current.LowStockThreshold == product.LowStockThreshold)
                         continue;
 
                     current.IsActiveStockAlert = false;
@@ -88,8 +91,8 @@ public sealed class CheckInventoryHandler(
 
                 created.Add(new Notification
                 {
-                    Title = empty ? "Out of stock" : "Low stock",
-                    Message = message,
+                    Title = text.Title,
+                    Message = text.Message,
                     NotificationType = empty ? "OutOfStock" : "LowStock",
                     Category = "Inventory",
                     Severity = empty ? "Critical" : "Warning",

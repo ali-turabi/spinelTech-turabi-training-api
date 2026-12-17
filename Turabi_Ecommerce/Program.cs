@@ -171,6 +171,13 @@ builder.Services.AddSwaggerGen(options =>
 
 var app = builder.Build();
 
+// Keep exception details in server logs, including during local development.
+app.UseExceptionHandler(handler => handler.Run(context =>
+{
+    context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+    return context.Response.WriteAsJsonAsync(new { success = false });
+}));
+
 if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();

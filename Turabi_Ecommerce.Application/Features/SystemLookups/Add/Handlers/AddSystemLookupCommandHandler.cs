@@ -1,3 +1,4 @@
+using Turabi_Ecommerce.Application.Common.Services;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Turabi_Ecommerce.Application.Common.Interfaces;
@@ -8,7 +9,9 @@ namespace Turabi_Ecommerce.Application.Features.SystemLookups.Add.Handlers;
 public class AddSystemLookupCommandHandler : IRequestHandler<AddSystemLookupCommand, AbstractViewModel>
 {
     private readonly IApplicationDbContext _context;
-    public AddSystemLookupCommandHandler(IApplicationDbContext context) => _context = context;
+    private readonly NotificationTemplateCache _cache;
+    public AddSystemLookupCommandHandler(IApplicationDbContext context, NotificationTemplateCache cache)
+        => (_context, _cache) = (context, cache);
     public async Task<AbstractViewModel> Handle(AddSystemLookupCommand request, CancellationToken ct)
     {
         string type = request.Type?.Trim().ToUpperInvariant() ?? "";
@@ -19,7 +22,13 @@ public class AddSystemLookupCommandHandler : IRequestHandler<AddSystemLookupComm
         var lookup = await _context.SystemLookups.FirstOrDefaultAsync(x => x.Id == request.Id && !x.IsDeleted, ct);
         if (lookup is null) return new() { Success = false, Message = "Lookup not found." };
 
-        if (lookup.Type is "ORDER_STATUS" or "USER_ROLE")
+        if (lookup.Type == NotificationTemplates.Type || type == NotificationTemplates.Type)
+        {
+            if (type != lookup.Type || code != lookup.Code || !request.IsActive ||
+                !NotificationTemplates.Valid(code, request.Subject, request.Body))
+                return new() { Success = false, Message = "Keep the original notification code and placeholders and supply an active plain-text title and message." };
+        }
+        else if (lookup.Type is "ORDER_STATUS" or "USER_ROLE")
         {
             if (type != lookup.Type || code != lookup.Code ||
                 request.NumericValue != lookup.NumericValue || request.IsActive != lookup.IsActive)
@@ -47,6 +56,7 @@ public class AddSystemLookupCommandHandler : IRequestHandler<AddSystemLookupComm
         lookup.SortOrder = request.SortOrder;
         lookup.UpdatedAt = DateTime.UtcNow;
         await _context.SaveChangesAsync(ct);
+        if (type == NotificationTemplates.Type) _cache.Invalidate();
         return new() { EntityId = lookup.Id, Success = true, Message = "Lookup updated successfully." };
     }
 }

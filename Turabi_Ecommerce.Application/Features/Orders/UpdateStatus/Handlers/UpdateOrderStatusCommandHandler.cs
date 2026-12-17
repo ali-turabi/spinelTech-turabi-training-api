@@ -1,10 +1,10 @@
+using Turabi_Ecommerce.Application.Common.Services;
 using System.Data;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Turabi_Ecommerce.Application.Common.Constants;
 using Turabi_Ecommerce.Application.Common.Interfaces;
-using Turabi_Ecommerce.Application.Common.Models;
 using Turabi_Ecommerce.Application.Features.Notifications.Dtos;
 using Turabi_Ecommerce.Application.Features.Orders.Notifications.Dtos;
 using Turabi_Ecommerce.Application.Features.Orders.UpdateStatus.Commands;
@@ -12,11 +12,12 @@ using Turabi_Ecommerce.Domain.Entities;
 
 namespace Turabi_Ecommerce.Application.Features.Orders.UpdateStatus.Handlers;
 
-public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatusCommand, AbstractViewModel>
+public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatusCommand, UpdateOrderStatusResult>
 {
     private readonly IApplicationDbContext _context;
     private readonly ICurrentUserService _currentUserService;
     private readonly ISystemLookupService _systemLookupService;
+    private readonly NotificationTemplates _templates;
     private readonly ISystemHubService _systemHubService;
     private readonly ILogger<UpdateOrderStatusCommandHandler> _logger;
 
@@ -24,17 +25,19 @@ public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatus
         IApplicationDbContext context,
         ICurrentUserService currentUserService,
         ISystemLookupService systemLookupService,
+        NotificationTemplates templates,
         ISystemHubService systemHubService,
         ILogger<UpdateOrderStatusCommandHandler> logger)
     {
         _context = context;
         _currentUserService = currentUserService;
         _systemLookupService = systemLookupService;
+        _templates = templates;
         _systemHubService = systemHubService;
         _logger = logger;
     }
 
-    public async Task<AbstractViewModel> Handle(UpdateOrderStatusCommand request, CancellationToken cancellationToken)
+    public async Task<UpdateOrderStatusResult> Handle(UpdateOrderStatusCommand request, CancellationToken cancellationToken)
     {
         if (!_currentUserService.IsAuthenticated || !_currentUserService.UserId.HasValue)
             return Fail("User is not authenticated.");
@@ -77,11 +80,11 @@ public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatus
         order.UpdatedBy = adminUserId.ToString();
         await _context.SaveChangesAsync(cancellationToken);
 
-        var notification = AddOrderNotification(
-            order.Id, "OrderStatusChanged", "Order status changed", $"Status changed to {requestedStatus.Name}.");
+        var (adminText, customerText, toast) = await _templates.ResolveOrderStatusAsync(
+            order.Id, requestedStatus.Name, cancellationToken);
+        var notification = AddOrderNotification(order.Id, "OrderStatusChanged", adminText.Title, adminText.Message);
         var customerNotice = await AddCustomerOrderNotificationAsync(
-            order.Id, order.UserId, "OrderStatusChanged", "Order status changed",
-            $"Your order is now {requestedStatus.Name}.", cancellationToken);
+            order.Id, order.UserId, "OrderStatusChanged", customerText.Title, customerText.Message, cancellationToken);
         await _context.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
@@ -90,11 +93,12 @@ public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatus
             await BroadcastNotificationAsync(customerNotice, cancellationToken);
         await BroadcastOrderAsync(order.Id, isCreated: false, cancellationToken);
 
-        return new AbstractViewModel
+        return new UpdateOrderStatusResult
         {
             EntityId = order.Id,
             Success = true,
-            Message = $"Order status updated to {requestedStatus.Name} successfully."
+            Toast = toast,
+            Message = toast?.Message ?? $"Order status updated to {requestedStatus.Name} successfully."
         };
     }
 
@@ -102,7 +106,7 @@ public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatus
     {
         var notification = new Notification
         {
-            Title = $"{title} #{orderId}", Message = message, NotificationType = type,
+            Title = title, Message = message, NotificationType = type,
             Category = "Orders", Severity = "Info", RelatedEntityType = "Order",
             RelatedEntityId = orderId, RecipientId = recipientId
         };
@@ -185,7 +189,7 @@ public class UpdateOrderStatusCommandHandler : IRequestHandler<UpdateOrderStatus
         }
     }
 
-    private static AbstractViewModel Fail(string message) => new()
+    private static UpdateOrderStatusResult Fail(string message) => new()
     {
         Success = false,
         Message = message

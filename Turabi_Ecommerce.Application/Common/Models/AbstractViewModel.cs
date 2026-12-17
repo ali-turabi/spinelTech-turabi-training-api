@@ -7,6 +7,9 @@ public class AbstractViewModel
 
     public bool Success { get; set; }
 
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public string? NotificationCode { get; set; }
+
     public string? Message { get; set; }
 
     public List<string> Errors { get; set; } = new();

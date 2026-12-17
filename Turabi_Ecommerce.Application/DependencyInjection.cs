@@ -16,6 +16,8 @@ public static class DependencyInjection
         services.Configure<JwtSettings>(
             configuration.GetSection("JwtSettings"));
 
+        services.AddSingleton<NotificationTemplateCache>();
+        services.AddScoped<NotificationTemplates>();
         services.AddScoped<ISystemLookupService, SystemLookupService>();
         services.AddScoped<IJwtTokenService, JwtTokenService>();
         services.AddMediatR(cfg =>

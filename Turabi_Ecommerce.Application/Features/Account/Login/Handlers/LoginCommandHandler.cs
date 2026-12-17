@@ -37,7 +37,7 @@ public class LoginCommandHandler
             return new()
             {
                 Success = false,
-                Message = "Email and password are required."
+                NotificationCode = "UI_LOGIN_REQUIRED", Message = "Email and password are required."
             };
         }
 
@@ -55,12 +55,12 @@ public class LoginCommandHandler
             return new()
             {
                 Success = false,
-                Message = "Invalid email or password."
+                NotificationCode = "UI_LOGIN_INVALID", Message = "Invalid email or password."
             };
         }
 
         if (!user.IsActive)
-            return new() { Success = false, Message = "Your account is inactive. Contact an administrator to reactivate it." };
+            return new() { Success = false, NotificationCode = "UI_ACCOUNT_INACTIVE", Message = "Your account is inactive. Contact an administrator to reactivate it." };
 
         await using var transaction = await _context.BeginTransactionAsync(IsolationLevel.Serializable, cancellationToken);
         var canSignIn = await _context.Users.AnyAsync(
@@ -68,7 +68,7 @@ public class LoginCommandHandler
                 x.PasswordHash == user.PasswordHash && x.Role == user.Role,
             cancellationToken);
         if (!canSignIn)
-            return new() { Success = false, Message = "Account changed. Sign in again." };
+            return new() { Success = false, NotificationCode = "UI_ACCOUNT_CHANGED", Message = "Account changed. Sign in again." };
 
         var accessToken = await _jwtTokenService.GenerateAccessTokenAsync(user, cancellationToken);
         var refreshToken = _jwtTokenService.GenerateRefreshToken();
